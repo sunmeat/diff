@@ -76,10 +76,10 @@ internal static class JsonInput
         {
             _ = StrictUtf8.GetByteCount(source);
             parsed = JsonDocument.Parse(source, new JsonDocumentOptions { MaxDepth = 256 });
-            RejectDuplicateProperties(parsed.RootElement);
+            ValidateTokens(parsed.RootElement);
             return parsed;
         }
-        catch (Exception error) when (error is JsonException or DecoderFallbackException)
+        catch (Exception error) when (error is JsonException or EncoderFallbackException or InvalidOperationException)
         {
             parsed?.Dispose();
             throw new FormatException("The JSON document is invalid or exceeds the supported parse depth.");
@@ -91,7 +91,7 @@ internal static class JsonInput
         }
     }
 
-    private static void RejectDuplicateProperties(JsonElement element)
+    private static void ValidateTokens(JsonElement element)
     {
         if (element.ValueKind == JsonValueKind.Object)
         {
@@ -100,13 +100,18 @@ internal static class JsonInput
             {
                 if (!names.Add(property.Name))
                     throw new FormatException("The JSON document contains a duplicate property.");
-                RejectDuplicateProperties(property.Value);
+                ValidateTokens(property.Value);
             }
         }
         else if (element.ValueKind == JsonValueKind.Array)
         {
             foreach (var item in element.EnumerateArray())
-                RejectDuplicateProperties(item);
+                ValidateTokens(item);
+        }
+        else if (element.ValueKind == JsonValueKind.String)
+        {
+            // System.Text.Json materializes string escapes lazily, including Unicode validation.
+            _ = element.GetString();
         }
     }
 }
@@ -321,6 +326,7 @@ internal static class XmlInput
     private static XmlValue[] NormalizeNodes(XContainer owner, XmlDiffOptions options, bool preserveSpace, bool redact)
     {
         var result = new List<XmlValue>();
+        StringBuilder? pending = null;
         redact |= owner is XElement parent && Comparison.IsSensitiveName(parent.Name.LocalName, options.Comparison);
         var ignoreWhitespace = options.IgnoreInsignificantWhitespace && !preserveSpace &&
             (owner is XDocument || owner.Elements().Any() && !owner.Nodes().OfType<XText>().Any(text => !string.IsNullOrWhiteSpace(text.Value)));
@@ -334,32 +340,40 @@ internal static class XmlInput
                         attributes = attributes.OrderBy(item => item.Name.ToString(), StringComparer.Ordinal);
 
                     var space = (string?)element.Attribute(XNamespace.Xml + "space");
-                    result.Add(new XmlValue("Element", element.Name.ToString(), "",
+                    Emit(new XmlValue("Element", element.Name.ToString(), "",
                         attributes.Select(item => new XmlAttributeValue(item.Name.ToString(),
                             redact || Comparison.IsSensitiveName(item.Name.LocalName, options.Comparison) ? new MaskedXml(item.Value) : item.Value)).ToArray(),
                         NormalizeNodes(element, options, space == "preserve" || space != "default" && preserveSpace, redact)));
                     break;
                 case XComment comment when !options.IgnoreComments:
-                    result.Add(new XmlValue("Comment", "", Content(comment.Value), [], []));
+                    Emit(new XmlValue("Comment", "", Content(comment.Value), [], []));
                     break;
                 case XProcessingInstruction instruction:
-                    result.Add(new XmlValue("Instruction", instruction.Target, Content(instruction.Data), [], []));
+                    Emit(new XmlValue("Instruction", instruction.Target, Content(instruction.Data), [], []));
                     break;
                 case XCData cdata when options.PreserveCdata:
-                    result.Add(new XmlValue("Cdata", "", Content(cdata.Value), [], []));
+                    Emit(new XmlValue("Cdata", "", Content(cdata.Value), [], []));
                     break;
                 case XText text when !ignoreWhitespace || !string.IsNullOrWhiteSpace(text.Value):
-                    if (result.LastOrDefault() is { Kind: "Text" } last)
-                    {
-                        var previous = last.Content is MaskedXml hidden ? hidden.Text : (string)last.Content;
-                        result[^1] = last with { Content = Content(previous + text.Value) };
-                    }
-                    else
-                        result.Add(new XmlValue("Text", "", Content(text.Value), [], []));
+                    (pending ??= new StringBuilder()).Append(text.Value);
                     break;
             }
         }
+        FlushText();
         return result.ToArray();
+
+        void Emit(XmlValue value)
+        {
+            FlushText();
+            result.Add(value);
+        }
+
+        void FlushText()
+        {
+            if (pending is { Length: > 0 })
+                result.Add(new XmlValue("Text", "", Content(pending.ToString()), [], []));
+            pending = null;
+        }
 
         object Content(string text) => redact ? new MaskedXml(text) : text;
     }

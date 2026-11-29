@@ -68,8 +68,8 @@ internal static class ObjectSnapshot
     public static string Capture<T>(T source)
     {
         var seen = new HashSet<object>(ReferenceEqualityComparer.Instance);
-        var remaining = Diff.Defaults.MaxNodes;
-        Check(source, typeof(T), 0, seen, ref remaining);
+        var budget = new SnapshotBudget();
+        Check(source, typeof(T), 0, seen, budget);
         try
         {
             var snapshot = JsonSerializer.Serialize(source, Serializer);
@@ -91,17 +91,16 @@ internal static class ObjectSnapshot
         catch (NotSupportedException) { throw Unsupported(); }
     }
 
-    private static void Check(object? value, Type declaredType, int depth, HashSet<object> seen, ref int remaining)
+    private static void Check(object? value, Type declaredType, int depth, HashSet<object> seen, SnapshotBudget budget)
     {
-        if (--remaining < 0 || depth > Diff.Defaults.MaxDepth)
-            throw Unsupported();
+        budget.Visit(depth);
         if (value is null)
             return;
         var type = Nullable.GetUnderlyingType(declaredType) ?? declaredType;
         if (value.GetType() != type)
             throw Unsupported();
-        if (value is string text && text.Length > Diff.Defaults.MaxInputSize)
-            throw Unsupported();
+        if (value is string text)
+            budget.Size(text.Length);
         if (Scalars.IsScalar(type))
             return;
         if (!type.IsValueType && !seen.Add(value))
@@ -109,12 +108,12 @@ internal static class ObjectSnapshot
 
         if (type.IsArray && type.GetArrayRank() == 1)
         {
-            Items((ICollection)value, type.GetElementType()!, depth, seen, ref remaining);
+            Items((ICollection)value, type.GetElementType()!, depth, seen, budget);
             return;
         }
         if (type.IsGenericType && type.GetGenericTypeDefinition() == typeof(List<>))
         {
-            Items((ICollection)value, type.GetGenericArguments()[0], depth, seen, ref remaining);
+            Items((ICollection)value, type.GetGenericArguments()[0], depth, seen, budget);
             return;
         }
         if (type.IsGenericType && type.GetGenericTypeDefinition() == typeof(Dictionary<,>) &&
@@ -125,9 +124,11 @@ internal static class ObjectSnapshot
                 throw Unsupported();
             foreach (DictionaryEntry entry in dictionary)
             {
-                if (Comparison.IsSensitiveName((string)entry.Key))
+                var key = (string)entry.Key;
+                if (Comparison.IsSensitiveName(key))
                     throw Unsupported();
-                Check(entry.Value, type.GetGenericArguments()[1], depth + 1, seen, ref remaining);
+                budget.Size(key.Length);
+                Check(entry.Value, type.GetGenericArguments()[1], depth + 1, seen, budget);
             }
             return;
         }
@@ -150,16 +151,37 @@ internal static class ObjectSnapshot
                 Attribute.IsDefined(member.Info, typeof(JsonConverterAttribute), inherit: true) ||
                 Attribute.IsDefined(member.Info, typeof(JsonExtensionDataAttribute), inherit: true))
                 throw Unsupported();
-            Check(member.Read(value), member.ValueType, depth + 1, seen, ref remaining);
+            budget.Size(member.Info.Name.Length);
+            Check(member.Read(value), member.ValueType, depth + 1, seen, budget);
         }
     }
 
-    private static void Items(ICollection values, Type itemType, int depth, HashSet<object> seen, ref int remaining)
+    private static void Items(ICollection values, Type itemType, int depth, HashSet<object> seen, SnapshotBudget budget)
     {
         if (values.Count > Diff.Defaults.MaxCollectionSize)
             throw Unsupported();
         foreach (var item in values)
-            Check(item, itemType, depth + 1, seen, ref remaining);
+            Check(item, itemType, depth + 1, seen, budget);
+    }
+
+    private sealed class SnapshotBudget
+    {
+        private int nodes;
+        private long size;
+
+        public void Visit(int depth)
+        {
+            if (++nodes > Diff.Defaults.MaxNodes || depth > Diff.Defaults.MaxDepth)
+                throw Unsupported();
+            Size(1);
+        }
+
+        public void Size(int length)
+        {
+            size += length;
+            if (size > Diff.Defaults.MaxInputSize)
+                throw Unsupported();
+        }
     }
 
     private static NotSupportedException Unsupported() =>

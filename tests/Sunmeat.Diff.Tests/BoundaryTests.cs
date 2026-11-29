@@ -64,6 +64,67 @@ public sealed class BoundaryTests
         Assert.Throws<InvalidOperationException>(indexed.Path.ToJsonPointer);
     }
 
+    [Fact]
+    public void BoundedObjectTraversalDoesNotReadGettersBeyondTheConfiguredDepth()
+    {
+        var first = new { Child = new ThrowingGetter() };
+        var second = new { Child = new ThrowingGetter() };
+        var result = Diff.Compare(first, second, new DiffOptions { MaxDepth = 1 });
+        Assert.Equal(DiffLimit.Depth, result.Limit);
+    }
+
+    [Fact]
+    public void AdjacentXmlTextFragmentsCompareAsOneTextNode()
+    {
+        var fragments = string.Concat(Enumerable.Repeat("<![CDATA[abc]]>", 2048));
+        var text = string.Concat(Enumerable.Repeat("abc", 2048));
+        Assert.True(Diff.CompareXml($"<root>{fragments}</root>", $"<root>{text}</root>").AreEqual);
+    }
+
+    private sealed class ThrowingGetter
+    {
+        public int Value => throw new InvalidOperationException();
+    }
+
+    [Fact]
+    public void DefaultValueComparisonIsReflexiveAndSymmetricForGeneratedArrays()
+    {
+        var random = new Random(0x4F424A);
+        for (var iteration = 0; iteration < 100; iteration++)
+        {
+            var first = Enumerable.Range(0, random.Next(16)).Select(_ => random.Next(4)).ToArray();
+            var second = Enumerable.Range(0, random.Next(16)).Select(_ => random.Next(4)).ToArray();
+            var policy = new DiffOptions { IgnoreCollectionOrder = true };
+            Assert.True(Diff.AreEqual(first, first.ToArray(), policy));
+            Assert.Equal(Diff.AreEqual(first, second, policy), Diff.AreEqual(second, first, policy));
+            Assert.Equal(first.Order().SequenceEqual(second.Order()), Diff.AreEqual(first, second, policy));
+        }
+    }
+
+    [Fact]
+    public void JsonAndXmlRejectOrMarkOversizedInputBeforeComparison()
+    {
+        Assert.Throws<FormatException>(() => Diff.CompareJson("\"\ud800\"", "null"));
+        Assert.Throws<FormatException>(() => Diff.CompareJson("\"\\ud800\"", "null"));
+        Assert.Equal(DiffLimit.InputSize, Diff.CompareXml("<root/>", "<root/>",
+            new XmlDiffOptions { Comparison = new DiffOptions { MaxInputSize = 5 } }).Limit);
+        Assert.Equal(DiffLimit.Depth, Diff.CompareXml("<a><b><c/></b></a>", "<a/>",
+            new XmlDiffOptions { Comparison = new DiffOptions { MaxDepth = 1 } }).Limit);
+    }
+
+    [Fact]
+    public void StrictJsonPatchCanCopyTheRootAndMoveToTheSamePointer()
+    {
+        const string patch = """
+            [{"op":"move","from":"/a","path":"/a"},{"op":"copy","from":"","path":"/copy"}]
+            """;
+        var result = Diff.ApplyJsonPatch("""{"a":1}""", patch);
+        Assert.True(Diff.CompareJson("""{"a":1,"copy":{"a":1}}""", result).AreEqual);
+        Assert.Throws<FormatException>(() => Diff.ApplyJsonPatch("{}", "{}"));
+        Assert.Throws<FormatException>(() => Diff.ApplyJsonPatch("{}", "[0]"));
+        Assert.Equal("[]", Diff.CreateJsonPatch("[]", "[]"));
+    }
+
     private static string MakeDocument(Random random)
     {
         var properties = new Dictionary<string, object?>();

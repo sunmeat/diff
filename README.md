@@ -67,6 +67,21 @@ string restored = Diff.ApplyJsonPatch(updated, Diff.ReverseJsonPatch(before, pat
 Console.WriteLine(restored);
 ```
 
+### Patch a CLR model
+
+```csharp
+using Sunmeat.Diff;
+
+var before = new Document("Draft");
+var after = new Document("Published");
+var patch = Diff.CreatePatch(before, after);
+var updated = Diff.Apply(before, patch);
+var restored = Diff.Apply(updated, Diff.Reverse(patch));
+Console.WriteLine(restored.Title);
+
+record Document(string Title);
+```
+
 ## Comparison modes
 
 | Input | Highlights |

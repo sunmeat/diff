@@ -103,15 +103,25 @@ public sealed partial class DiffResult
                 output.Append("<option value=\"").Append(kind.ToString()).Append("\">").Append(H(labels.Kind(kind))).Append("</option>");
             output.Append("</select></label><label>").Append(H(labels.Layout)).Append("<select id=\"layout\">")
                 .Append("<option value=\"side\">").Append(H(labels.SideBySide)).Append("</option><option value=\"unified\">")
-                .Append(H(labels.Inline)).Append("</option></select></label><label>").Append(H(labels.Theme))
+                .Append(H(labels.Inline)).Append("</option><option value=\"tree\">").Append(H(labels.Tree))
+                .Append("</option><option value=\"summary\">").Append(H(labels.SummaryView)).Append("</option></select></label><label>")
+                .Append(H(labels.Theme))
                 .Append("<select id=\"theme\"><option value=\"system\">").Append(H(labels.System))
                 .Append("</option><option value=\"light\">").Append(H(labels.Light))
-                .Append("</option><option value=\"dark\">").Append(H(labels.Dark)).Append("</option></select></label></div>");
+                .Append("</option><option value=\"dark\">").Append(H(labels.Dark)).Append("</option></select></label></div>")
+                .Append("<nav class=\"actions\"><button type=\"button\" id=\"previous\">").Append(H(labels.Previous))
+                .Append("</button><button type=\"button\" id=\"next\">").Append(H(labels.Next))
+                .Append("</button><button type=\"button\" id=\"export\">").Append(H(labels.Export))
+                .Append("</button><output id=\"feedback\" aria-live=\"polite\" data-success=\"").Append(H(labels.Copied))
+                .Append("\" data-failed=\"").Append(H(labels.ClipboardUnavailable)).Append("\"></output></nav>");
 
             output.Append("<section id=\"changes\" data-layout=\"side\">");
             foreach (var item in Changes)
             {
-                output.Append("<article data-kind=\"").Append(item.Kind.ToString()).Append("\"><div class=\"card-header\"><code>")
+                var parents = item.Path.Segments.Take(Math.Max(0, item.Path.Segments.Length - 1))
+                    .Select(segment => DiffPath.Root.Append(segment.Kind, segment.Value, segment.KeyType).ToString());
+                output.Append("<article tabindex=\"-1\" data-kind=\"").Append(item.Kind.ToString()).Append("\" data-parents=\"")
+                    .Append(H(JsonSerializer.Serialize(parents))).Append("\"><div class=\"card-header\"><code>")
                     .Append(H(DisplayPath(item))).Append("</code><span>").Append(H(labels.Kind(item.Kind))).Append("</span></div><div class=\"values\">");
                 WriteValue(labels.Before, item.OldValue, "old");
                 WriteValue(labels.After, item.NewValue, "new");
@@ -123,7 +133,9 @@ public sealed partial class DiffResult
         return output.Append("</main><script>").Append(HtmlScript).Append("</script></body></html>").ToString();
 
         void WriteValue(string title, DiffValue value, string css) => output.Append("<div class=\"").Append(css)
-            .Append("\"><span>").Append(H(title)).Append("</span><pre>").Append(H(DisplayValue(value, labels))).Append("</pre></div>");
+            .Append("\"><div class=\"value-header\"><span>").Append(H(title))
+            .Append("</span><button type=\"button\" data-copy aria-label=\"").Append(H(labels.Copy + " " + title)).Append("\">")
+            .Append(H(labels.Copy)).Append("</button></div><pre>").Append(H(DisplayValue(value, labels))).Append("</pre></div>");
     }
 
     /// <summary>Saves the requested report or infers the format from the file extension.</summary>
@@ -202,6 +214,9 @@ public sealed partial class DiffResult
           const search = document.getElementById('search');
           const filter = document.getElementById('filter');
           const rows = [...list.querySelectorAll('article')];
+          const layout = document.getElementById('layout');
+          const noMatch = document.getElementById('no-match');
+          let current = null;
           function update() {
             const query = search.value.trim().toLocaleLowerCase();
             let visible = 0;
@@ -210,11 +225,84 @@ public sealed partial class DiffResult
                 !row.textContent.toLocaleLowerCase().includes(query);
               if (!row.hidden) visible++;
             }
-            document.getElementById('no-match').hidden = visible !== 0;
+            noMatch.hidden = visible !== 0 || layout.value === 'summary';
+            current = null;
+            if (query || filter.value)
+              for (const section of list.querySelectorAll('details'))
+                section.open = true;
+          }
+          function arrange() {
+            const fragment = document.createDocumentFragment();
+            const root = { element: fragment, branches: new Map() };
+            list.dataset.layout = layout.value;
+            list.hidden = layout.value === 'summary';
+            for (const row of rows) {
+              let parent = root;
+              if (layout.value === 'tree') {
+                for (const title of JSON.parse(row.dataset.parents)) {
+                  if (!parent.branches.has(title)) {
+                    const section = document.createElement('details');
+                    const label = document.createElement('summary');
+                    label.textContent = title;
+                    section.append(label);
+                    section.open = true;
+                    parent.element.append(section);
+                    parent.branches.set(title, { element: section, branches: new Map() });
+                  }
+                  parent = parent.branches.get(title);
+                }
+              }
+              parent.element.append(row);
+            }
+            list.replaceChildren(fragment);
+            update();
+          }
+          function navigate(direction) {
+            if (list.hidden) return;
+            const visible = rows.filter(row => !row.hidden);
+            if (visible.length === 0) return;
+            const index = current ? visible.indexOf(current) + direction : direction < 0 ? visible.length - 1 : 0;
+            current = visible[(index + visible.length) % visible.length];
+            for (let parent = current.parentElement; parent && parent !== list; parent = parent.parentElement)
+              if (parent.tagName === 'DETAILS') parent.open = true;
+            current.focus({ preventScroll: true });
+            current.scrollIntoView({ block: 'center' });
+          }
+          function cell(text) {
+            const clean = text.replace(/[\x00-\x1f\x7f]/g, ' ');
+            const value = /^[=+@-]/.test(clean.trimStart()) ? "'" + clean : clean;
+            return '"' + value.replaceAll('"', '""') + '"';
+          }
+          function exportVisible() {
+            const items = [['path', 'kind', 'before', 'after']];
+            for (const row of rows.filter(row => !row.hidden))
+              items.push([row.querySelector('code').textContent, row.dataset.kind,
+                row.querySelector('.old pre').textContent, row.querySelector('.new pre').textContent]);
+            const csv = items.map(item => item.map(cell).join(',')).join('\r\n') + '\r\n';
+            const url = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8' }));
+            const link = document.createElement('a');
+            link.href = url;
+            link.download = 'diff-filtered.csv';
+            link.click();
+            setTimeout(() => URL.revokeObjectURL(url), 1000);
           }
           search.addEventListener('input', update);
           filter.addEventListener('change', update);
-          document.getElementById('layout').addEventListener('change', event => list.dataset.layout = event.target.value);
+          layout.addEventListener('change', arrange);
+          document.getElementById('previous').addEventListener('click', () => navigate(-1));
+          document.getElementById('next').addEventListener('click', () => navigate(1));
+          document.getElementById('export').addEventListener('click', exportVisible);
+          list.addEventListener('click', async event => {
+            const button = event.target.closest('button[data-copy]');
+            if (!button) return;
+            const feedback = document.getElementById('feedback');
+            try {
+              await navigator.clipboard.writeText(button.closest('.values > div').querySelector('pre').textContent);
+              feedback.textContent = feedback.dataset.success;
+            } catch {
+              feedback.textContent = feedback.dataset.failed;
+            }
+          });
           document.getElementById('theme').addEventListener('change', event => document.documentElement.dataset.theme = event.target.value);
         })();
         """;
@@ -234,8 +322,14 @@ public sealed partial class DiffResult
         .brand{display:block;font-size:.88rem;letter-spacing:.08em;font-weight:700}h1{margin:.55rem 0;font-size:clamp(1.75rem,5vw,3rem);line-height:1.15}
         header p{margin:.5rem 0 0;opacity:.9}.toolbar{display:flex;align-items:end;gap:.75rem;flex-wrap:wrap;padding:1.15rem 0}
         label{display:grid;gap:.25rem;color:var(--muted);font-size:.82rem;font-weight:650}label:first-child{flex:1;min-width:11rem}
-        input,select{min-height:2.5rem;border:1px solid var(--line);border-radius:.55rem;background:var(--card);color:var(--ink);padding:.25rem .6rem;font:inherit}
+        input,select,button{min-height:2.5rem;border:1px solid var(--line);border-radius:.55rem;background:var(--card);color:var(--ink);padding:.25rem .6rem;font:inherit}
         :focus-visible{outline:2px solid var(--focus);outline-offset:2px}article{background:var(--card);border:1px solid var(--line);border-radius:.75rem;margin-bottom:.75rem;overflow:hidden}
+        button{cursor:pointer}.actions{display:flex;gap:.45rem;align-items:center;flex-wrap:wrap;margin:0 0 1rem}
+        details{padding:.55rem .7rem;border:1px solid var(--line);border-radius:.65rem;margin-bottom:.75rem}
+        summary{cursor:pointer;padding:.25rem .2rem;font-weight:650}details>article,details>details{margin:.5rem 0 .15rem}
+        .value-header{display:flex;gap:.4rem;justify-content:space-between;align-items:center}
+        .value-header button{min-height:1.65rem;font-size:.72rem;font-weight:600;padding:.15rem .45rem}
+        [hidden]{display:none!important}
         .card-header{display:flex;gap:.8rem;justify-content:space-between;padding:.7rem .9rem;align-items:center}
         .card-header code{min-width:0;overflow-wrap:anywhere;font-weight:700}.card-header span{font-size:.78rem;color:var(--muted);white-space:nowrap}
         .values{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:1px;background:var(--line)}
@@ -249,6 +343,7 @@ public sealed partial class DiffResult
 internal sealed record ReportLabels(string Language, string Equal, string Changed, string Incomplete, string Total, string Missing,
     string Redacted, string Path, string KindLabel, string Before, string After, string Search, string All, string Layout,
     string SideBySide, string Inline, string Theme, string System, string Light, string Dark, string NoMatch,
+    string Tree, string SummaryView, string Previous, string Next, string Export, string Copy, string Copied, string ClipboardUnavailable,
     string[] Kinds, string[] Limits)
 {
     public string Kind(DiffChangeKind kind) => Kinds[(int)kind];
@@ -258,6 +353,7 @@ internal sealed record ReportLabels(string Language, string Equal, string Change
         "en", "No changes", "Comparison complete", "Comparison incomplete", "Total", "Absent", "Redacted",
         "Path", "Change type", "Before", "After", "Search paths and values", "All changes", "Layout", "Side by side", "Inline",
         "Theme", "System", "Light", "Dark", "No changes match the current filters.",
+        "Tree", "Summary", "Previous change", "Next change", "Export visible CSV", "Copy", "Copied.", "Clipboard unavailable. Select the text to copy.",
         ["Added", "Removed", "Modified", "Moved", "Renamed", "Type changed", "Reference changed", "Metadata changed"],
         ["", "Depth limit", "Collection limit", "Work limit", "Change limit", "Stopped at the first difference", "Input size limit", "Report size limit"]);
 
@@ -265,6 +361,8 @@ internal sealed record ReportLabels(string Language, string Equal, string Change
         "uk", "Змін немає", "Порівняння завершено", "Порівняння неповне", "Усього", "Відсутнє", "Приховано",
         "Шлях", "Тип зміни", "До", "Після", "Пошук за шляхами й значеннями", "Усі зміни", "Розташування", "Поруч", "Послідовно",
         "Тема", "Системна", "Світла", "Темна", "За поточними фільтрами змін не знайдено.",
+        "Дерево", "Підсумок", "Попередня зміна", "Наступна зміна", "Експорт видимих змін у CSV", "Копіювати", "Скопійовано.",
+        "Буфер обміну недоступний. Виділіть текст, щоб скопіювати його.",
         ["Додано", "Видалено", "Змінено", "Переміщено", "Перейменовано", "Змінено тип", "Змінено посилання", "Змінено метадані"],
         ["", "Межа глибини", "Межа розміру колекції", "Межа роботи", "Межа кількості змін", "Зупинено на першій відмінності", "Межа розміру вхідних даних", "Межа розміру звіту"]);
 }

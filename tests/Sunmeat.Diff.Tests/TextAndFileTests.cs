@@ -201,6 +201,66 @@ public sealed class FileIntegrationTests
         Assert.Throws<ArgumentException>(() => report.Save(workspace.PathFor("unknown.data")));
     }
 
+    [Fact]
+    public async Task DirectoryMetadataAndShallowModesUseExplicitPolicies()
+    {
+        using var workspace = new Workspace();
+        var first = Directory.CreateDirectory(workspace.PathFor("first")).FullName;
+        var second = Directory.CreateDirectory(workspace.PathFor("second")).FullName;
+        Directory.CreateDirectory(Path.Combine(first, "sub"));
+        Directory.CreateDirectory(Path.Combine(second, "sub"));
+        await File.WriteAllTextAsync(Path.Combine(first, "sub", "only-here"), "Nested contents");
+        var a = Path.Combine(first, "file.bin");
+        var b = Path.Combine(second, "file.bin");
+        await File.WriteAllBytesAsync(a, [1]);
+        await File.WriteAllBytesAsync(b, [2]);
+        File.SetLastWriteTimeUtc(a, new DateTime(2025, 1, 1, 0, 0, 0, DateTimeKind.Utc));
+        File.SetLastWriteTimeUtc(b, new DateTime(2025, 1, 2, 0, 0, 0, DateTimeKind.Utc));
+        var config = new DirectoryDiffOptions { Recursive = false, CompareFileContents = false, CompareMetadata = true };
+        Assert.Equal(DiffChangeKind.MetadataChanged, Assert.Single(Diff.CompareDirectories(first, second, config).Changes).Kind);
+        Assert.True(Diff.CompareDirectories(first, second, config with { CompareMetadata = false }).AreEqual);
+        Assert.Throws<ArgumentException>(() => Diff.CompareDirectories(first, second, config with { Exclude = [""] }));
+    }
+
+    [Fact]
+    public async Task BufferedAutoModeFallsBackToStreamingAndReportsProgress()
+    {
+        using var workspace = new Workspace();
+        var a = workspace.PathFor("a.bin");
+        var b = workspace.PathFor("b.bin");
+        await File.WriteAllBytesAsync(a, new byte[128_000]);
+        var target = new byte[128_001];
+        target[^1] = 42;
+        await File.WriteAllBytesAsync(b, target);
+        var progress = new ProgressCollector();
+        var result = await Diff.CompareFilesAsync(a, b, new FileDiffOptions { Comparison = new DiffOptions { MaxInputSize = 100 } },
+            progress: progress);
+        Assert.Equal("[128000]", Assert.Single(result.Changes).Path.ToString());
+        Assert.Equal(128_001, progress.Updates[^1].ProcessedBytes);
+    }
+
+    [Fact]
+    public void ReportSaveSupportsEveryDocumentedExtension()
+    {
+        using var workspace = new Workspace();
+        var result = Diff.Compare(1, 2, new DiffOptions { Culture = CultureInfo.GetCultureInfo("en-US") });
+        var files = new Dictionary<string, string>
+        {
+            [".txt"] = "Comparison complete",
+            [".json"] = "\"schemaVersion\":1",
+            [".md"] = "# Comparison complete",
+            [".csv"] = "path,kind,before,after",
+            [".htm"] = "<!doctype html>"
+        };
+        foreach (var (extension, marker) in files)
+        {
+            var path = workspace.PathFor("report" + extension);
+            result.Save(path);
+            Assert.Contains(marker, File.ReadAllText(path), StringComparison.Ordinal);
+        }
+        Assert.DoesNotContain("id=\"changes\"", Diff.Compare(1, 1).ToHtml(), StringComparison.Ordinal);
+    }
+
     private sealed class ProgressCollector : IProgress<DiffProgress>
     {
         public List<DiffProgress> Updates { get; } = [];

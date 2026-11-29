@@ -106,6 +106,11 @@ internal sealed class Comparison(DiffOptions options, ChangeBuffer changes)
             b.Members.TryGetValue(name, out var after);
             if (before?.Ignored == true || after?.Ignored == true || Ignored(child, options))
                 continue;
+            if (depth == options.MaxDepth)
+            {
+                changes.FinishEarly(DiffLimit.Depth);
+                return false;
+            }
 
             if (!CompareSlot(before?.Read(left), before is not null, after?.Read(right), after is not null, child, depth + 1, record))
             {
