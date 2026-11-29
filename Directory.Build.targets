@@ -1,0 +1,25 @@
+<Project>
+  <PropertyGroup Condition="'$(IsPackable)' == 'true'">
+    <Version>1.0.0</Version>
+    <Authors>Олександр Загоруйко</Authors>
+    <Company>sunmeat.dev</Company>
+    <Copyright>Copyright © 2026 Oleksandr Zahoruiko (sunmeat.dev)</Copyright>
+    <PackageReleaseNotes>Initial release of Sunmeat.Diff.</PackageReleaseNotes>
+    <PackageTags>diff;compare;comparison;object-diff;text-diff;json-diff;patch;change-tracking;file-comparison;dotnet;csharp</PackageTags>
+    <PackageProjectUrl>https://sunmeat.dev/</PackageProjectUrl>
+    <RepositoryUrl>https://github.com/sunmeat/diff</RepositoryUrl>
+    <RepositoryType>git</RepositoryType>
+    <PublishRepositoryUrl>true</PublishRepositoryUrl>
+    <PackageLicenseExpression>MIT</PackageLicenseExpression>
+    <PackageReadmeFile>README.md</PackageReadmeFile>
+    <PackageIcon>diff.png</PackageIcon>
+    <IncludeSymbols>true</IncludeSymbols>
+    <SymbolPackageFormat>snupkg</SymbolPackageFormat>
+    <DebugType>portable</DebugType>
+  </PropertyGroup>
+  <ItemGroup Condition="'$(IsPackable)' == 'true'">
+    <None Include="$(MSBuildThisFileDirectory)README.md" Pack="true" PackagePath="/" />
+    <None Include="$(MSBuildThisFileDirectory)README.uk.md" Pack="true" PackagePath="/" />
+    <None Include="$(MSBuildThisFileDirectory)docs/diff.png" Pack="true" PackagePath="/" />
+  </ItemGroup>
+</Project>

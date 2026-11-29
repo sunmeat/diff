@@ -1,0 +1,10 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFrameworks>$(DiffFrameworks)</TargetFrameworks>
+    <PackageId>Sunmeat.Diff</PackageId>
+    <IsPackable>true</IsPackable>
+    <GenerateDocumentationFile>true</GenerateDocumentationFile>
+    <EnablePackageValidation>true</EnablePackageValidation>
+    <Description>Every change tells a story. Universal object, text, file and structured data comparison for .NET with patch generation and standalone reports.</Description>
+  </PropertyGroup>
+</Project>

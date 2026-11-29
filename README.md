@@ -1,0 +1,142 @@
+![Sunmeat.Diff logo](https://raw.githubusercontent.com/sunmeat/diff/main/docs/diff.png)
+
+# Sunmeat.Diff
+
+**Every change tells a story.**
+
+**Compare anything. Understand everything.**
+
+Diff compares .NET objects, text, JSON, XML, binary data, files, and directories. It provides structured change paths, reversible patches, and standalone reports.
+
+[![NuGet](https://img.shields.io/nuget/v/Sunmeat.Diff?label=NuGet)](https://www.nuget.org/packages/Sunmeat.Diff)
+[![CI](https://github.com/sunmeat/diff/actions/workflows/ci.yml/badge.svg)](https://github.com/sunmeat/diff/actions/workflows/ci.yml)
+[![MIT](https://img.shields.io/badge/license-MIT-blue)](https://github.com/sunmeat/diff/blob/main/LICENSE)
+[![.NET](https://img.shields.io/badge/.NET-8%20%7C%209%20%7C%2010%20%7C%2011-512BD4?logo=dotnet)](https://dotnet.microsoft.com/)
+[![Support development](https://img.shields.io/badge/Support_development-EA4AAA?logo=githubsponsors&logoColor=white)](https://sunmeat.dev/support)
+
+[Українська](https://github.com/sunmeat/diff/blob/main/README.uk.md)
+
+## Install
+
+Version **1.0.0** is prepared for release. Build and install it from a local feed before publication. [Build and publish](https://github.com/sunmeat/diff/blob/main/docs/publishing.md)
+
+After publication on NuGet.org, install this version using the .NET CLI.
+
+```shell
+dotnet add package Sunmeat.Diff --version 1.0.0
+```
+
+The core targets .NET 8, 9, 10, and 11. The CI matrix shows verified runtime and OS combinations. [Compatibility](https://github.com/sunmeat/diff/blob/main/docs/compatibility.md)
+
+## Quick start
+
+### Compare objects
+
+```csharp
+using Sunmeat.Diff;
+
+var before = new Person("Olena", "Kyiv");
+var after = new Person("Olena", "Lviv");
+var result = Diff.Compare(before, after);
+
+Console.WriteLine(result.ToText());
+result.SaveHtml("comparison.html");
+
+record Person(string Name, string City);
+```
+
+### Compare text
+
+```csharp
+using Sunmeat.Diff;
+
+var result = Diff.CompareText("Old title\n", "New title\n");
+Console.WriteLine(result.ToUnifiedDiff());
+```
+
+### Create, apply, and reverse a JSON patch
+
+```csharp
+using Sunmeat.Diff;
+
+const string before = "{\"published\":false}";
+const string after = "{\"published\":true}";
+string patch = Diff.CreateJsonPatch(before, after);
+string updated = Diff.ApplyJsonPatch(before, patch);
+string restored = Diff.ApplyJsonPatch(updated, Diff.ReverseJsonPatch(before, patch));
+Console.WriteLine(restored);
+```
+
+## Comparison modes
+
+| Input | Highlights |
+| --- | --- |
+| Objects and collections | Public members, nested values, dictionaries, keyed items, cycle detection, tolerances, custom comparers |
+| Text | Lines, words, Unicode scalars, graphemes, unified diff |
+| JSON · XML | Structural comparison with bounded inputs |
+| Files, directories, and bytes | Cancellable I/O, streaming binary ranges, optional rename and move detection |
+| Patches and reports | RFC 6902, reversible CLR-model patches, text, JSON, Markdown, CSV, and offline HTML |
+
+## Documentation and examples
+
+[Getting started](https://github.com/sunmeat/diff/blob/main/docs/getting-started.md) · [Options](https://github.com/sunmeat/diff/blob/main/docs/comparison-options.md) · [Patches](https://github.com/sunmeat/diff/blob/main/docs/patches.md) · [HTML reports](https://github.com/sunmeat/diff/blob/main/docs/html-reports.md) · [Security](https://github.com/sunmeat/diff/blob/main/docs/security.md) · [Benchmarks](https://github.com/sunmeat/diff/blob/main/docs/benchmarks.md)
+
+## Sunmeat ecosystem
+
+| Library | Purpose |
+| --- | --- |
+| [Sunmeat.Prism](https://github.com/sunmeat/prism) | Serialization in six formats |
+| [Sunmeat.Pulse](https://github.com/sunmeat/pulse) | Structured logs and terminal output |
+| [Sunmeat.Guard](https://github.com/sunmeat/guard) | Argument checks and reusable validators |
+| [Sunmeat.Diff](https://github.com/sunmeat/diff) | Data comparison and reversible patches |
+
+---
+
+## ❤️ Support the project
+
+Sunmeat.Diff is free, open-source software created and
+maintained by an independent developer.
+
+If Diff saves you time, helps you understand changes,
+or becomes a valuable part of your projects, consider
+supporting its continued development.
+
+Building and maintaining free developer tools takes
+time, effort, and resources.
+
+Your support helps fund:
+
+- New comparison algorithms and supported data formats.
+- Performance improvements and optimizations.
+- Beautiful reports and developer tools.
+- Documentation, examples, and automated tests.
+- Long-term maintenance and platform compatibility.
+- Development tools, infrastructure, and AI-assisted
+  development subscriptions.
+- New open-source .NET libraries for the community.
+
+Every contribution, regardless of its size, makes a difference.
+
+Even a small donation can help turn the next idea
+into another free tool for developers.
+
+[![Support development](https://img.shields.io/badge/Support_development-EA4AAA?style=for-the-badge&logo=githubsponsors&logoColor=white)](https://sunmeat.dev/support)
+
+[![Patreon](https://img.shields.io/badge/Patreon-000000?style=for-the-badge&logo=patreon&logoColor=white)](https://www.patreon.com/sunmeat)
+[![Monobank](https://img.shields.io/badge/Monobank-181717?style=for-the-badge&logoColor=white)](https://send.monobank.ua/2YRyvEGWAn)
+
+Financial support is entirely optional.
+All library features remain free and open source.
+
+You can also support the project by starring the repository,
+reporting issues, contributing code, or sharing Diff with
+other developers.
+
+[![Star on GitHub](https://img.shields.io/badge/Star_on_GitHub-181717?style=for-the-badge&logo=github&logoColor=white)](https://github.com/sunmeat/diff)
+[![Developer website](https://img.shields.io/badge/sunmeat.dev-512BD4?style=for-the-badge&logo=dotnet&logoColor=white)](https://sunmeat.dev/)
+
+---
+
+**Built with curiosity. Shared with the community.**
+
+Copyright © 2026 Oleksandr Zahoruiko · [sunmeat.dev](https://sunmeat.dev/)
