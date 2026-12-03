@@ -18,9 +18,9 @@ Diff порівнює об’єкти .NET, текст, JSON, XML, двійко�
 
 ## Встановлення
 
-Версію **1.0.0** підготовлено до випуску. До публікації зберіть і встановіть пакет із локального джерела. [Збирання й публікація](https://github.com/sunmeat/diff/blob/main/docs/uk/publishing.md)
+Поточна опублікована версія — **1.0.0**. Пакет доступний на NuGet; також можна зібрати й установити його локально. [Збирання й публікація](https://github.com/sunmeat/diff/blob/main/docs/uk/publishing.md)
 
-Після публікації на NuGet.org установіть цю версію через .NET CLI.
+Встановіть цю версію через .NET CLI:
 
 ```shell
 dotnet add package Sunmeat.Diff --version 1.0.0
