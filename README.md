@@ -18,9 +18,9 @@ Diff compares .NET objects, text, JSON, XML, binary data, files, and directories
 
 ## Install
 
-Version **1.0.0** is prepared for release. Build and install it from a local feed before publication. [Build and publish](https://github.com/sunmeat/diff/blob/main/docs/publishing.md)
+Current release: **1.0.0**. Install from NuGet or build and install locally. [Build and publish](https://github.com/sunmeat/diff/blob/main/docs/publishing.md)
 
-After publication on NuGet.org, install this version using the .NET CLI.
+Install this version using the .NET CLI:
 
 ```shell
 dotnet add package Sunmeat.Diff --version 1.0.0
