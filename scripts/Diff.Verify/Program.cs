@@ -76,8 +76,8 @@ static void CheckReadmes(string root, string version)
         metadata.Descendants("PackageIcon").Single().Value == "diff.png" &&
         metadata.Descendants("PackageReadmeFile").Single().Value == "README.md", "NuGet package metadata is incomplete.");
     Need(File.ReadAllLines(Path.Combine(root, ".github", "FUNDING.yml")).SequenceEqual(
-        new[] { "patreon: sunmeat", "custom: https://send.monobank.ua/2YRyvEGWAn" }), "GitHub funding configuration differs from the two required entries.");
-    Console.WriteLine("FUNDING.yml: Patreon and Monobank entries verified.");
+        new[] { "custom:", "  - https://sunmeat.dev/support" }), "GitHub funding configuration must point to the official support page.");
+    Console.WriteLine("FUNDING.yml: official support page verified.");
 }
 
 static async Task CompileReadmeExamples(string root)
